@@ -1,0 +1,693 @@
+<!DOCTYPE html><html lang="zh-CN" data-theme="light"><head><meta charset="UTF-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover"><title>MIT xv6 Chapter 2 操作系统架构 | Lancelot</title><meta name="author" content="Lancelot"><meta name="copyright" content="Lancelot"><meta name="format-detection" content="telephone=no"><meta name="theme-color" content="ffffff"><meta name="description" content="MIT xv6 Chapter 2 操作系统架构一、操作系统核心目标与物理资源抽象1、操作系统的核心需求操作系统必须在一个统一的计算平台上同时协调与管理多个并发运行的活动。为此，操作系统的设计必须满足以下三大基本需求：  多路复用 (Multiplexing)：在有限的物理 CPU 和内存资源上透明地在多个进程之间切换，使每个进程都产生独占硬件运行的假象。 强隔离性 (Isolation)：为每个">
+<meta property="og:type" content="article">
+<meta property="og:title" content="MIT xv6 Chapter 2 操作系统架构">
+<meta property="og:url" content="https://lancelot130.github.io/2026/12/11/MIT-xv6-Chapter-2-Operating-System-Organization/index.html">
+<meta property="og:site_name" content="Lancelot">
+<meta property="og:description" content="MIT xv6 Chapter 2 操作系统架构一、操作系统核心目标与物理资源抽象1、操作系统的核心需求操作系统必须在一个统一的计算平台上同时协调与管理多个并发运行的活动。为此，操作系统的设计必须满足以下三大基本需求：  多路复用 (Multiplexing)：在有限的物理 CPU 和内存资源上透明地在多个进程之间切换，使每个进程都产生独占硬件运行的假象。 强隔离性 (Isolation)：为每个">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://lancelot130.github.io/img/ushio.jpeg">
+<meta property="article:published_time" content="2026-12-11T07:36:08.000Z">
+<meta property="article:modified_time" content="2026-12-13T06:16:10.614Z">
+<meta property="article:author" content="Lancelot">
+<meta property="article:tag" content="OS">
+<meta property="article:tag" content="xv6">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://lancelot130.github.io/img/ushio.jpeg"><script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MIT xv6 Chapter 2 操作系统架构",
+  "url": "https://lancelot130.github.io/2026/12/11/MIT-xv6-Chapter-2-Operating-System-Organization/",
+  "image": "https://lancelot130.github.io/img/ushio.jpeg",
+  "datePublished": "2026-12-11T07:36:08.000Z",
+  "dateModified": "2026-12-13T06:16:10.614Z",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "Lancelot",
+      "url": "https://lancelot130.github.io"
+    }
+  ]
+}</script><link rel="shortcut icon" href="/img/ushio.jpeg"><link rel="canonical" href="https://lancelot130.github.io/2026/12/11/MIT-xv6-Chapter-2-Operating-System-Organization/index.html"><link rel="preconnect" href="//cdn.jsdelivr.net"/><link rel="preconnect" href="//busuanzi.ibruce.info"/><link rel="stylesheet" href="/css/index.css?v=5.7.2"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.3.1/css/all.min.css"><script>
+    (() => {
+      
+    const saveToLocal = {
+      set: (key, value, ttl) => {
+        try {
+          const data = { value }
+
+          if (ttl != null) {
+            data.expiry = Date.now() + ttl * 86400000
+          }
+
+          localStorage.setItem(key, JSON.stringify(data))
+        } catch (e) {
+          console.error(e)
+        }
+      },
+      get: key => {
+        const itemStr = localStorage.getItem(key)
+        if (!itemStr) return
+
+        try {
+          const data = JSON.parse(itemStr)
+
+          if (data.expiry && Date.now() > data.expiry) {
+            localStorage.removeItem(key)
+            return
+          }
+
+          return data.value
+        } catch {
+          localStorage.removeItem(key)
+        }
+      }
+    }
+
+    const scriptCache = new Map()
+    const cssCache = new Map()
+    window.btf = {
+      saveToLocal,
+      getScript: (url, attr = {}) => {
+        if (scriptCache.has(url)) {
+          return scriptCache.get(url)
+        }
+
+        const promise = new Promise((resolve, reject) => {
+          const script = document.createElement('script')
+
+          script.src = url
+          script.async = true
+
+          for (const key in attr) {
+            script.setAttribute(key, attr[key])
+          }
+
+          script.onload = resolve
+          script.onerror = reject
+
+          document.head.appendChild(script)
+        })
+
+        scriptCache.set(url, promise)
+
+        return promise
+      },
+      getCSS: (url, id) => {
+        if (cssCache.has(url)) {
+          return cssCache.get(url)
+        }
+
+        const promise = new Promise((resolve, reject) => {
+          const link = document.createElement('link')
+
+          link.rel = 'stylesheet'
+          link.href = url
+
+          if (id) {
+            link.id = id
+          }
+
+          link.onload = resolve
+          link.onerror = reject
+
+          document.head.appendChild(link)
+        })
+
+        cssCache.set(url, promise)
+
+        return promise
+      },
+      addGlobalFn: (key, fn, name = false, parent = window) => {
+        if (!false && key.startsWith('pjax')) return
+        const globalFn = parent.globalFn || {}
+        globalFn[key] = globalFn[key] || {}
+        globalFn[key][name || Object.keys(globalFn[key]).length] = fn
+        parent.globalFn = globalFn
+      }
+    }
+  
+      
+      const metaThemeColor = document.querySelector('meta[name="theme-color"]')
+      const activateDarkMode = () => {
+        document.documentElement.dataset.theme = 'dark'
+        if (metaThemeColor !== null) {
+          metaThemeColor.setAttribute('content', '#0d0d0d')
+        }
+      }
+      const activateLightMode = () => {
+        document.documentElement.dataset.theme = 'light'
+        if (metaThemeColor !== null) {
+          metaThemeColor.setAttribute('content', 'ffffff')
+        }
+      }
+
+      btf.activateDarkMode = activateDarkMode
+      btf.activateLightMode = activateLightMode
+
+      const theme = saveToLocal.get('theme')
+    
+          theme === 'dark' ? activateDarkMode() : theme === 'light' ? activateLightMode() : null
+        
+      
+      const asideStatus = saveToLocal.get('aside-status')
+      if (asideStatus !== undefined) {
+        document.documentElement.classList.toggle('hide-aside', asideStatus === 'hide')
+      }
+    
+      
+    const detectApple = () => {
+      if (/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent)) {
+        document.documentElement.classList.add('apple')
+      }
+    }
+    detectApple()
+  
+    })()
+  </script><script>const GLOBAL_CONFIG = {
+  root: '/',
+  algolia: undefined,
+  localSearch: undefined,
+  translate: undefined,
+  highlight: {"plugin":"highlight.js","highlightCopy":true,"highlightLang":true,"highlightHeightLimit":false,"highlightFullpage":false,"highlightMacStyle":false},
+  copy: {
+    success: '复制成功',
+    error: '复制失败',
+    noSupport: '浏览器不支持'
+  },
+  relativeDate: {
+    homepage: false,
+    post: false
+  },
+  runtime: '',
+  dateSuffix: {
+    just: '刚刚',
+    min: '分钟前',
+    hour: '小时前',
+    day: '天前',
+    month: '个月前'
+  },
+  copyright: undefined,
+  lightbox: 'null',
+  Snackbar: undefined,
+  infinitegrid: {
+    js: 'https://cdn.jsdelivr.net/npm/@egjs/infinitegrid@4.13.1/dist/infinitegrid.min.js',
+    buttonText: '加载更多'
+  },
+  isPhotoFigcaption: false,
+  islazyloadPlugin: false,
+  isAnchor: false,
+  percent: {
+    toc: true,
+    rightside: false,
+  },
+  autoDarkmode: false
+}</script><script id="config-diff">var GLOBAL_CONFIG_SITE = {
+  title: 'MIT xv6 Chapter 2 操作系统架构',
+  isHighlightShrink: false,
+  isToc: true,
+  pageType: 'post'
+}</script><link rel="stylesheet" href="/css/custom.css"><meta name="generator" content="Hexo 8.1.2"></head><body><div id="sidebar"><div id="menu-mask"></div><div id="sidebar-menus"><div class="avatar-img text-center"><img src="/img/ushio.jpeg" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="site-data text-center"><a href="/archives/"><div class="headline">文章</div><div class="length-num">4</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">7</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">1</div></a></div><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-home"></i><span> 首页</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> 归档</span></a></div><div class="menus_item"><a class="site-page" href="/tags/"><i class="fa-fw fas fa-tags"></i><span> 标签</span></a></div><div class="menus_item"><a class="site-page" href="/categories/"><i class="fa-fw fas fa-folder-open"></i><span> 分类</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-heart"></i><span> 关于</span></a></div></div></div></div><div class="post" id="body-wrap"><header class="post-bg" id="page-header" style="background-image: url(/img/tsumugi.png);"><nav id="nav"><span id="blog-info"><a class="nav-site-title" href="/"><span class="site-name">Lancelot</span></a><a class="nav-page-title" href="/"><span class="site-name">MIT xv6 Chapter 2 操作系统架构</span><span class="site-name"><i class="fa-solid fa-circle-arrow-left"></i><span>  返回首页</span></span></a></span><div id="menus"><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-home"></i><span> 首页</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> 归档</span></a></div><div class="menus_item"><a class="site-page" href="/tags/"><i class="fa-fw fas fa-tags"></i><span> 标签</span></a></div><div class="menus_item"><a class="site-page" href="/categories/"><i class="fa-fw fas fa-folder-open"></i><span> 分类</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-heart"></i><span> 关于</span></a></div></div><div id="toggle-menu"><span class="site-page"><i class="fas fa-bars fa-fw"></i></span></div></div></nav><div id="post-info"><h1 class="post-title">MIT xv6 Chapter 2 操作系统架构</h1><div id="post-meta"><div class="meta-firstline"><span class="post-meta-date"><i class="far fa-calendar-alt fa-fw post-meta-icon"></i><span class="post-meta-label">发表于</span><time class="post-meta-date-created" datetime="2026-12-11T07:36:08.000Z" title="发表于 2026-12-11 15:36:08">2026-12-11</time><span class="post-meta-separator">|</span><i class="fas fa-history fa-fw post-meta-icon"></i><span class="post-meta-label">更新于</span><time class="post-meta-date-updated" datetime="2026-12-13T06:16:10.614Z" title="更新于 2026-12-13 14:16:10">2026-12-13</time></span></div><div class="meta-secondline"><span class="post-meta-separator">|</span><span class="post-meta-pv-cv" id="" data-flag-title=""><i class="far fa-eye fa-fw post-meta-icon"></i><span class="post-meta-label">浏览量:</span><span id="busuanzi_value_page_pv"><i class="fa-solid fa-spinner fa-spin"></i></span></span></div></div></div></header><main class="layout" id="content-inner"><div id="post"><article class="container post-content" id="article-container"><h1 id="MIT-xv6-Chapter-2-操作系统架构"><a href="#MIT-xv6-Chapter-2-操作系统架构" class="headerlink" title="MIT xv6 Chapter 2 操作系统架构"></a>MIT xv6 Chapter 2 操作系统架构</h1><h2 id="一、操作系统核心目标与物理资源抽象"><a href="#一、操作系统核心目标与物理资源抽象" class="headerlink" title="一、操作系统核心目标与物理资源抽象"></a>一、操作系统核心目标与物理资源抽象</h2><h3 id="1、操作系统的核心需求"><a href="#1、操作系统的核心需求" class="headerlink" title="1、操作系统的核心需求"></a>1、操作系统的核心需求</h3><p>操作系统必须在一个统一的计算平台上同时协调与管理多个并发运行的活动。为此，操作系统的设计必须满足以下三大基本需求：</p>
+<ul>
+<li><strong>多路复用 (Multiplexing)</strong>：在有限的物理 CPU 和内存资源上透明地在多个进程之间切换，使每个进程都产生独占硬件运行的假象。</li>
+<li><strong>强隔离性 (Isolation)</strong>：为每个程序建立硬件级保护边界。若某个进程发生崩溃或包含恶意代码，其影响将被限制在该进程内部，绝不会破坏操作系统内核或其他无关进程。</li>
+<li><strong>受控交互 (Interaction)</strong>：隔离并非完全封闭，操作系统必须提供安全、有秩序的跨进程通信与资源共享机制（如管道 Pipe）。</li>
+</ul>
+<h3 id="1-2-静态库模式-Library-Approach-的缺陷"><a href="#1-2-静态库模式-Library-Approach-的缺陷" class="headerlink" title="1.2 静态库模式 (Library Approach) 的缺陷"></a>1.2 静态库模式 (Library Approach) 的缺陷</h3><p>什么是静态库模式呢，简单来说就是将<strong>系统调用打包为函数库</strong>，放弃操作系统内核的代理访问，直接让<strong>应用程序通过调用该函数库与硬件资源进行交互</strong>。</p>
+<p>在嵌入式或单任务实时系统中，应用程序常直接与静态库链接编译，直接读写硬件设备。然而在多任务通用计算机中，这种模式存在致命缺陷：</p>
+<ul>
+<li><strong>合作式分时的不可靠性</strong>：无内核介入时， CPU 资源切换完全依赖应用程序主动放弃。如果某个程序进入死循环（如 <code>while(1)</code>），整个计算机系统将立刻冻结卡死。</li>
+<li><strong>缺少硬件级保护</strong>：应用程序可以直接读写任意物理内存地址，使得单个 Bug 或恶意写操作即可抹掉整个系统的运行状态。</li>
+</ul>
+<p>因此，xv6 和现代 Unix 系统选择了<strong>禁止应用程序直接访问敏感硬件资源</strong>，而是通过 RISC-V 的 Supervisor 模式建立硬性边界，把物理硬件<strong>抽象为内核服务</strong>（如文件系统、进程调度、虚拟地址空间），以此实现<strong>强隔离</strong>与系统稳定性。</p>
+<h3 id="3、物理资源的抽象"><a href="#3、物理资源的抽象" class="headerlink" title="3、物理资源的抽象"></a>3、物理资源的抽象</h3><p>为了提高通用性与开发便利，操作系统在应用与硬件之间建立代理，摒弃了为不同硬件设计专属 API 的做法；而是将磁盘、串口、管道等资源统一抽象为<strong>无结构的字节流</strong>，并提供<strong>文件描述符</strong>这一统一句柄，让应用程序能以完全一致的方式（如 <strong>read</strong> <strong>&#x2F;</strong> <strong>write</strong>）访问各类硬件。</p>
+<p>例如<strong>磁盘物理块被抽象为文件系统</strong>：应用无法直接读写磁盘扇区，只能通过 <code>open</code>、<code>read</code>、<code>write</code>、<code>close</code> 系统调用请求服务，由内核统一检查权限与管理存储布局。</p>
+<hr>
+<h2 id="二、硬件特权级与系统调用边界"><a href="#二、硬件特权级与系统调用边界" class="headerlink" title="二、硬件特权级与系统调用边界"></a>二、硬件特权级与系统调用边界</h2><p>隔离性仅靠软件规则难以保持，必须依赖 CPU 提供的硬件特权级约束。</p>
+<h3 id="1、RISC-V-架构下的三级运行模式"><a href="#1、RISC-V-架构下的三级运行模式" class="headerlink" title="1、RISC-V 架构下的三级运行模式"></a>1、RISC-V 架构下的三级运行模式</h3><p>RISC-V 架构的 CPU 内置了特权级标志，支持三种运行模式：</p>
+<table>
+<thead>
+<tr>
+<th align="left">特权模式</th>
+<th align="left">英文名称与缩写</th>
+<th align="left">硬件权限与核心职责</th>
+<th align="left">在 xv6 中的应用场景</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>机器模式</strong></td>
+<td align="left">Machine Mode (M-mode)</td>
+<td align="left">最高特权级，可执行所有硬件指令</td>
+<td align="left">上电启动（<code>entry.S</code> 与 <code>start.c</code>），初始化硬件后降级</td>
+</tr>
+<tr>
+<td align="left"><strong>主管模式</strong></td>
+<td align="left">Supervisor Mode (S-mode)</td>
+<td align="left">特权模式，允许执行写页表 <code>satp</code>、开关中断等特权指令</td>
+<td align="left">运行操作系统内核（Kernel），工作在内核空间</td>
+</tr>
+<tr>
+<td align="left"><strong>用户模式</strong></td>
+<td align="left">User Mode (U-mode)</td>
+<td align="left">普通模式，仅允许执行基础计算指令，禁止特权指令</td>
+<td align="left">运行应用程序（Shell、cat），工作在用户空间</td>
+</tr>
+</tbody></table>
+<p>若在用户模式下试图执行特权指令，RISC-V 硬件将直接拒绝并触发异常陷入（Trap）主管模式，进行错误处理并直接杀死进程。</p>
+<h3 id="2、系统调用与-ecall-sret-机制"><a href="#2、系统调用与-ecall-sret-机制" class="headerlink" title="2、系统调用与 ecall &#x2F; sret 机制"></a>2、系统调用与 <code>ecall</code> &#x2F; <code>sret</code> 机制</h3><p>运行在用户态的应用程序不能直接跳转到内核空间的 C 语言函数。为实现安全跨越，RISC-V 提供了专门的系统调用硬件指令 <code>ecall</code>，系统调用的流程如下：</p>
+<ol>
+<li><strong>发起请求</strong>：应用在 U 模式下执行 <code>ecall</code> 指令。</li>
+<li><strong>特权提升与强制跳转</strong>：CPU 硬件自动将特权级提升至 Supervisor 模式，并强制跳转至内核预先在 <code>stvec</code> 寄存器中设定的统一受控入口。</li>
+<li><strong>内核服务与校验</strong>：内核在 S 模式下校验系统调用参数无误后执行服务。</li>
+<li><strong>降级返回</strong>：内核完成操作后执行 <code>sret</code> 指令，CPU 硬件自动将特权级降低回 User 模式，并恢复应用继续运行。</li>
+</ol>
+<p><strong>ecall</strong> <strong>（硬件级提权指令）</strong>：<code>ecall</code> 是应用程序发起的 RISC-V 汇编指令。它的提权完全由 <strong>CPU 硬件电路自动完成</strong>。当硬件捕获到 <code>ecall</code> 时，会自动保存上下文、将处理器运行模式从用户态（U）提升为主管态（S），并强行跳转到预设的内核地址，也就是 <code>stvec</code> 寄存器保存的地址。</p>
+<p><strong>stvec</strong> <strong>（受控内核入口寄存器）</strong>：<code>stvec</code> 存的正是<strong>进入内核态的受控基地址</strong>（如 xv6 中的 <code>uservec</code> ，负责保存上下文）。它由内核在启动时提前写入 CPU 寄存器，作为发生 <code>ecall</code> 或中断时的唯一强制跳转目标，防止恶意程序跳过参数校验去非法执行内核的其他敏感代码。</p>
+<p><strong>sret</strong> <strong>（硬件降权返回指令）</strong>：<code>sret</code> 不是 C 函数，而是一条<strong>特权汇编指令</strong>。内核处理完请求后执行它，CPU 硬件会自动完成 <code>ecall</code> 的逆过程，也就是将运行特权级从主管态（S）降低回用户态（U），并恢复 <code>sepc</code> 中保存的程序指针，让应用程序平滑继续运行。</p>
+<hr>
+<h2 id="三、内核架构对比：宏内核-vs-微内核"><a href="#三、内核架构对比：宏内核-vs-微内核" class="headerlink" title="三、内核架构对比：宏内核 vs 微内核"></a>三、内核架构对比：宏内核 vs 微内核</h2><p>操作系统设计中最重要的架构决策之一是：<strong>哪些操作系统服务应当运行在 Supervisor 模式下？</strong></p>
+<table>
+<thead>
+<tr>
+<th align="left">系统架构</th>
+<th align="left">宏内核 (Monolithic Kernel)</th>
+<th align="left">微内核 (Microkernel)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>设计理念</strong></td>
+<td align="left">整个操作系统服务完全运行在 Supervisor 模式中</td>
+<td align="left">极小化 Supervisor 代码，大部分 OS 服务运行在用户态</td>
+</tr>
+<tr>
+<td align="left"><strong>内部模块</strong></td>
+<td align="left">包含进程管理、内存分配、文件系统、设备驱动等</td>
+<td align="left">仅保留进程间通信 (IPC)、基础内存管理与底层硬件控制</td>
+</tr>
+<tr>
+<td align="left"><strong>性能表现</strong></td>
+<td align="left">高效，内核模块间可直接共享内存与数据结构</td>
+<td align="left">较低，频繁跨进程消息传递 (IPC) 带来上下文切换开销</td>
+</tr>
+<tr>
+<td align="left"><strong>安全与稳定性</strong></td>
+<td align="left">模块界限模糊，驱动或文件系统 Bug 可导致内核死机</td>
+<td align="left">极高，单个驱动或文件服务进程崩溃不影响系统运行</td>
+</tr>
+<tr>
+<td align="left"><strong>代表系统</strong></td>
+<td align="left"><strong>xv6</strong>、Linux、macOS、BSD</td>
+<td align="left">L4、Minix、QNX</td>
+</tr>
+</tbody></table>
+<p>xv6 采用了典型的 Unix 宏内核架构。虽然 xv6 代码量极其精简，但从概念模型上看，整个 OS 服务均在内核态执行。</p>
+<h2 id="四、进程模型、Sv39-内存布局与双栈隔离"><a href="#四、进程模型、Sv39-内存布局与双栈隔离" class="headerlink" title="四、进程模型、Sv39 内存布局与双栈隔离"></a>四、进程模型、Sv39 内存布局与双栈隔离</h2><p>在 xv6 中，进程（Process）是强隔离的基本单位。进程为应用程序提供了两个关键假象：独立的内存空间与独占的 CPU 运行环境。</p>
+<h3 id="1、-Sv39-虚拟地址空间结构"><a href="#1、-Sv39-虚拟地址空间结构" class="headerlink" title="1、 Sv39 虚拟地址空间结构"></a>1、 Sv39 虚拟地址空间结构</h3><p>xv6 运行在 Sv39 RISC-V 模式下，指针为 64 位，硬件使用低 39 位作为虚拟地址，xv6 实际使用其中的 38 位。最大虚拟地址由限制常量定义：</p>
+<p>$$\text{MAXVA} &#x3D; 2^{38} - 1 &#x3D; \text{0x3fffffffff}$$</p>
+<p>每个进程拥有独立的页表（<code>p-&gt;pagetable</code>），其虚拟地址空间从 0 延伸至 $\text{MAXVA}$，布局如下：</p>
+<table>
+<thead>
+<tr>
+<th align="left">虚拟地址区间 &#x2F; 位置</th>
+<th align="left">内存区域 (Region)</th>
+<th align="left">空间大小 &#x2F; 增长方向</th>
+<th align="left">功能描述与特点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong><code>MAXVA</code> (<code>0x3fffffffff</code>)</strong><br>最顶端一页</td>
+<td align="left"><strong>TRAMPOLINE (蹦床页)</strong></td>
+<td align="left">固定 4KB</td>
+<td align="left">映射 <code>trampoline.S</code> 汇编代码，用于用户态与内核态之间的平滑切换</td>
+</tr>
+<tr>
+<td align="left"><strong><code>MAXVA - PGSIZE</code></strong><br>倒数第二页</td>
+<td align="left"><strong>TRAPFRAME (Trap帧页)</strong></td>
+<td align="left">固定 4KB</td>
+<td align="left">映射保存用户态 32 个通用寄存器快照的 <code>trapframe</code> 结构体</td>
+</tr>
+<tr>
+<td align="left">中间保留区域</td>
+<td align="left"><strong>未映射区域</strong></td>
+<td align="left">未分配空白区</td>
+<td align="left">隔开用户动态内存与特权保留页，防止内存越界访问</td>
+</tr>
+<tr>
+<td align="left">动态向上增长</td>
+<td align="left"><strong>Heap (堆区)</strong></td>
+<td align="left">动态扩展（向上）</td>
+<td align="left">通过 <code>sbrk()</code> 系统调用向高地址申请和分配动态内存</td>
+</tr>
+<tr>
+<td align="left">堆区下方</td>
+<td align="left"><strong>User Stack (用户栈)</strong></td>
+<td align="left">固定 4KB（向下）</td>
+<td align="left">存放用户代码的局部变量与函数调用栈帧</td>
+</tr>
+<tr>
+<td align="left"><strong><code>0x0</code> 起始</strong></td>
+<td align="left"><strong>User Text &amp; Data</strong></td>
+<td align="left">根据程序编译确定</td>
+<td align="left">存放应用程序的机器代码指令（Text）与全局&#x2F;静态变量（Data）</td>
+</tr>
+</tbody></table>
+<p><strong>底层（用户业务区：0 ~ Heap）</strong>：</p>
+<ul>
+<li><strong>0x0 起始处</strong>：存放编译好的 C 语言二进制指令（Text）和全局变量（Data）。</li>
+<li><strong>User Stack（用户栈）</strong>：当调用函数、分配局部变量时，栈指针从上往下压。</li>
+<li><strong>Heap（堆）</strong>：当你调用 <code>malloc</code>（底层调用 <code>sbrk</code>）动态申请内存时，堆区从下往上增长。</li>
+</ul>
+<p><strong>最顶层（内核特权保留区：TRAPFRAME 与 TRAMPOLINE）</strong>：</p>
+<ul>
+<li><strong>TRAPFRAME</strong> <strong>页</strong>：专门用来保存用户态 32 个通用寄存器数据的内存结构体。</li>
+<li><strong>TRAMPOLINE</strong> <strong>页（蹦床页）</strong>：存放 <code>trampoline.S</code> 汇编代码，负责在陷入内核时切换页表。</li>
+</ul>
+<blockquote>
+<p><strong>关键疑问：为什么最顶端非要放这两个页？</strong><br><em>当应用执行 <code>ecall</code> 陷入内核时，CPU 硬件<strong>并不会自动帮你切换页表</strong>。此时 CPU 依然在使用进程的用户页表，而用户页表中是没有内核代码映射的。 为了让 CPU 有地方执行“切换页表”的汇编代码，xv6 在每个进程的用户页表和内核页表的最顶端（<code>MAXVA</code> 处），都映射了同一页相同的 <code>TRAMPOLINE</code> 代码。CPU 先跳到这里执行蹦床汇编，安全切换到内核页表后，再正式进入内核函数！</em></p>
+</blockquote>
+<p>平时 CPU 在硬件寄存器里跑代码，<code>trapframe</code> 在内存里等待。只有在<strong>发生 Trap（例如执行</strong> <strong>ecall</strong> <strong>系统调用、或遇到硬件中断&#x2F;异常）的那一瞬间</strong>，蹦床汇编代码才会像拍照一样，把 CPU 32 个通用寄存器当前的值集中保存进 <code>trapframe</code> 内存页里保存快照。</p>
+<p>值得一提的是，在 <strong>xv6</strong> 这个教学操作系统里，设计者为了让代码尽可能简单直观，做了一个简化设计：</p>
+<ul>
+<li><strong>固定大小的栈</strong>：xv6 认为普通教学程序不需要无限动态增长的栈，于是在程序加载时，直接在代码段上方给用户栈分配了固定大小的空间（只给 1 页，即 4KB）。</li>
+<li><strong>堆向上自由扩展</strong>：既然栈的大小已经固定死了，xv6 就干脆把栈放在了低处，把<strong>上方所有无限延伸的虚拟地址空间全部留给了堆（Heap）</strong>。当程序调用 <code>sbrk()</code> 申请更多内存时，堆就可以毫无阻碍地一直往高地址增长。</li>
+</ul>
+<p>简单来说：这是 xv6 为了把内存映射代码写得简单易懂而做的特意简化，并不是现代大型 OS 的普遍做法。</p>
+<h3 id="2、核心数据结构-struct-proc"><a href="#2、核心数据结构-struct-proc" class="headerlink" title="2、核心数据结构 struct proc"></a>2、核心数据结构 <code>struct proc</code></h3><p><strong>xv6 中 proc 的定义如下：</strong></p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br></pre></td><td class="code"><pre><span class="line"><span class="class"><span class="keyword">struct</span> <span class="title">proc</span> &#123;</span></span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">spinlock</span> <span class="title">lock</span>;</span></span><br><span class="line"></span><br><span class="line">  <span class="comment">// p-&gt;lock must be held when using these:</span></span><br><span class="line">  <span class="class"><span class="keyword">enum</span> <span class="title">procstate</span> <span class="title">state</span>;</span>        <span class="comment">// Process state</span></span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">proc</span> *<span class="title">parent</span>;</span>         <span class="comment">// Parent process</span></span><br><span class="line">  <span class="type">void</span> *chan;                  <span class="comment">// If non-zero, sleeping on chan</span></span><br><span class="line">  <span class="type">int</span> killed;                  <span class="comment">// If non-zero, have been killed</span></span><br><span class="line">  <span class="type">int</span> xstate;                  <span class="comment">// Exit status to be returned to parent&#x27;s wait</span></span><br><span class="line">  <span class="type">int</span> pid;                     <span class="comment">// Process ID</span></span><br><span class="line">  <span class="type">int</span> trace_mask;              <span class="comment">// 我加的 trace 掩码</span></span><br><span class="line"></span><br><span class="line">  <span class="comment">// these are private to the process, so p-&gt;lock need not be held.</span></span><br><span class="line">  uint64 kstack;               <span class="comment">// Virtual address of kernel stack</span></span><br><span class="line">  uint64 sz;                   <span class="comment">// Size of process memory (bytes)</span></span><br><span class="line">  <span class="type">pagetable_t</span> pagetable;       <span class="comment">// User page table</span></span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">trapframe</span> *<span class="title">trapframe</span>;</span> <span class="comment">// data page for trampoline.S</span></span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">context</span> <span class="title">context</span>;</span>      <span class="comment">// swtch() here to run process</span></span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">file</span> *<span class="title">ofile</span>[<span class="title">NOFILE</span>];</span>  <span class="comment">// Open files</span></span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">inode</span> *<span class="title">cwd</span>;</span>           <span class="comment">// Current directory</span></span><br><span class="line">  <span class="type">char</span> name[<span class="number">16</span>];               <span class="comment">// Process name (debugging)</span></span><br><span class="line">&#125;;</span><br></pre></td></tr></table></figure>
+
+<p>在操作系统内核中，一个“进程”在 C 语言层面到底是什么？<strong>它就是一个结构体变量</strong> <strong>struct proc</strong>。内核在 <code>kernel/proc.h</code> 中为每个进程维护这个结构体，其中最重要的 <strong>3 个字段</strong> 决定了进程的命运：</p>
+<p><strong>p-&gt;pagetable</strong> <strong>（页表基地址指针）</strong>：</p>
+<ul>
+<li>记录了该进程专属的三级页表根节点的物理内存地址。</li>
+<li>每当 CPU 调度器决定运行这个进程时，内核就会把 <code>p-&amp;gt;pagetable</code> 写入 RISC-V CPU 的 <code>satp</code> 寄存器中，硬件 MMU 立刻切换到该进程的虚拟内存空间.</li>
+</ul>
+<p><strong>p-&gt;kstack</strong> <strong>（内核栈虚拟地址）</strong>：</p>
+<ul>
+<li>记录了内核专门为该进程分配的独立内核栈的地址。</li>
+</ul>
+<p><strong>p-&gt;state</strong> <strong>（进程生命周期状态）</strong>：</p>
+<ul>
+<li>标识进程当前的运行状态：<code>UNUSED</code>（未分配）、<code>SLEEPING</code>（休眠等待 I&#x2F;O）、<code>RUNNABLE</code>（就绪待调度）、<code>RUNNING</code>（正在 CPU 上运行）、<code>ZOMBIE</code>（已退出待回收）等</li>
+</ul>
+<h3 id="3、双栈隔离机制-Two-Stacks-per-Process"><a href="#3、双栈隔离机制-Two-Stacks-per-Process" class="headerlink" title="3、双栈隔离机制 (Two Stacks per Process)"></a>3、双栈隔离机制 (Two Stacks per Process)</h3><p>xv6 为<strong>每一个进程</strong>都分配了<strong>两个完全独立的栈</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>栈名称</th>
+<th>运行位置</th>
+<th>使用时机</th>
+<th>谁能访问？</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>用户栈 (User Stack)</strong></td>
+<td>用户空间</td>
+<td>在 U 模式下执行用户 C 代码、函数调用时</td>
+<td>应用程序与内核均可访问</td>
+</tr>
+<tr>
+<td><strong>内核栈 (Kernel Stack,</strong> <strong>p-&gt;kstack</strong> <strong>)</strong></td>
+<td>内核空间</td>
+<td>通过 <code>ecall</code> 进入 S 模式执行内核代码时</td>
+<td>仅限 S 模式内核访问</td>
+</tr>
+</tbody></table>
+<h4 id="为什么要设计两个栈？直接共用用户栈不行吗？"><a href="#为什么要设计两个栈？直接共用用户栈不行吗？" class="headerlink" title="为什么要设计两个栈？直接共用用户栈不行吗？"></a>为什么要设计两个栈？直接共用用户栈不行吗？</h4><p>假设没有内核栈，内核处理系统调用时直接使用应用程序的用户栈，会导致极其严重的安全隐患：</p>
+<ol>
+<li><strong>栈溢出卡死内核（Bug 破坏）</strong>：如果用户程序写了个死递归，把用户栈给写爆了（Stack Overflow），此时执行 <code>ecall</code> 陷入内核，内核刚准备压栈保存寄存器，就会因为栈空间非法而立刻引发内核 Crash（死机）。</li>
+<li><strong>恶意攻击（Security Attack）</strong>：恶意的用户程序可以在执行 <code>ecall</code> 前，故意把栈指针寄存器 <code>sp</code> 改成一个未映射的非法地址，或者改成内核敏感数据的地址。如果内核直接使用 <code>sp</code>，就会被恶意程序诱导破坏内核数据。</li>
+</ol>
+<h4 id="解决方案：双栈隔离"><a href="#解决方案：双栈隔离" class="headerlink" title="解决方案：双栈隔离"></a>解决方案：双栈隔离</h4><p>xv6 的设计是：</p>
+<ul>
+<li>应用程序在用户态随便怎么折腾用户栈，即使把用户栈彻底破坏了，也只限于用户空间。</li>
+<li>一旦通过 <code>ecall</code> 陷入内核，蹦床代码的第一件事就是<strong>强行把栈指针</strong> <strong>sp</strong> <strong>切换为内核私有的</strong> <strong>p-&gt;kstack</strong>。</li>
+<li><strong>独立的</strong> <strong>p-&gt;kstack</strong> <strong>保证了内核永远运行在绝对安全、洁净的栈环境下</strong>，哪怕应用程序的用户栈坏掉了，内核也能安全地执行代码，并可靠地杀掉（Kill）故障进程。</li>
+</ul>
+<h2 id="五、xv6-的启动"><a href="#五、xv6-的启动" class="headerlink" title="五、xv6 的启动"></a>五、<a target="_blank" rel="noopener" href="https://github.com/EarthCloud/mit-xv6/blob/master/ch2%20%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84/7%20xv6%E7%9A%84%E5%90%AF%E5%8A%A8.md">xv6 的启动</a></h2><p>结合源码的详细讲解，摘自 Earthcloud 学长的 xv6 笔记。</p>
+<div style="max-height: 700px; overflow-y: auto; border: 1px solid #e1e4e8; border-radius: 6px; padding: 12px;">
+
+<h2 id="10-entry-S-的启动脚本"><a href="#10-entry-S-的启动脚本" class="headerlink" title="10. entry.S 的启动脚本"></a>10. entry.S 的启动脚本</h2><p>这段汇编代码是 xv6 内核运行的第一行指令。它的核心任务非常简单：<strong>为每个 CPU 核心（Hart）分配一个独立的启动栈，并跳转到 C 语言环境。</strong></p>
+<p>在 RISC-V 刚上电时，没有任何 C 语言环境（没有栈、没有变量），代码必须从汇编开始。</p>
+<hr>
+<h3 id="1-指令逐行拆解"><a href="#1-指令逐行拆解" class="headerlink" title="1. 指令逐行拆解"></a>1. 指令逐行拆解</h3><p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">_entry:</span><br><span class="line">        # 1. 加载 stack0 的起始地址到栈指针寄存器 sp</span><br><span class="line">        la sp, stack0</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>la</code> (Load Address)</strong>：这是一个伪指令，将 <code>start.c</code> 中定义的全局数组 <code>stack0</code> 的首地址放入 <code>sp</code> 寄存器。</li>
+<li><strong><code>stack0</code></strong>：内核预留的一块内存，专门用作启动初期的临时栈。</li>
+</ul>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"># 2. 准备每个栈的大小 (4096 字节)</span><br><span class="line">li a0, 1024*4</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>li</code> (Load Immediate)</strong>：将立即数 <code>4096</code>（即 4KB）存入寄存器 <code>a0</code>。</li>
+</ul>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"># 3. 获取当前 CPU 的硬件 ID (Hart ID)</span><br><span class="line">csrr a1, mhartid</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>csrr</code> (Read CSR)</strong>：读取控制状态寄存器。<code>mhartid</code> 存储了当前正在运行的 CPU 核心编号（例如 0, 1, 2…）。</li>
+<li>xv6 默认支持多核（SMP）。每个核必须有自己的栈，否则它们会互相踩踏内存。</li>
+</ul>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"># 4. 计算偏移量并设置 sp 指针</span><br><span class="line">addi a1, a1, 1      # a1 = hartid + 1</span><br><span class="line">mul a0, a0, a1      # a0 = 4096 * (hartid + 1)</span><br><span class="line">add sp, sp, a0      # sp = stack0 + (4096 * (hartid + 1))</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>逻辑</strong>：由于栈在 RISC-V 中是<strong>向下生长</strong>的（向低地址生长），所以 <code>sp</code> 必须指向该核所属栈空间的<strong>最高地址</strong>。</li>
+<li><strong>示例</strong>：<ul>
+<li>Hart 0 的 <code>sp</code> &#x3D; <code>stack0</code> + 4096</li>
+<li>Hart 1 的 <code>sp</code> &#x3D; <code>stack0</code> + 8192</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h3 id="2-跳转到-C-语言"><a href="#2-跳转到-C-语言" class="headerlink" title="2. 跳转到 C 语言"></a>2. 跳转到 C 语言</h3><p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"># 5. 调用 start.c 中的 start() 函数</span><br><span class="line">call start</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li>有了栈，C 语言的函数调用（保存返回地址、局部变量等）就能正常工作了。</li>
+<li><code>call start</code> 标志着内核从汇编时代正式进入 C 语言时代。</li>
+</ul>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">spin:</span><br><span class="line">        j spin</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li>如果 <code>start()</code> 函数因为某种原因返回了（正常情况下它不应该返回），CPU 会进入这个死循环（spin），防止跑飞到非法指令区。</li>
+</ul>
+<hr>
+<h3 id="3-为什么需要这段代码？（透明性的起点）"><a href="#3-为什么需要这段代码？（透明性的起点）" class="headerlink" title="3. 为什么需要这段代码？（透明性的起点）"></a>3. 为什么需要这段代码？（透明性的起点）</h3><p>正如你之前提到的<strong>透明性</strong>，在 <code>start()</code> 函数运行之后，内核会进一步配置页表和中断。</p>
+<ul>
+<li><strong>硬件屏蔽</strong>：这段汇编直接操作物理寄存器（<code>sp</code>, <code>a0</code>, <code>a1</code>）和 CSR（<code>mhartid</code>）。</li>
+<li><strong>环境初始化</strong>：它建立了最基础的“运行时环境”。只有这里分配好了 <code>sp</code>，后续在 C 语言里定义的局部变量才能通过偏移量 <code>sp + offset</code> 被正确访问。</li>
+</ul>
+<h2 id="11-start-启动函数"><a href="#11-start-启动函数" class="headerlink" title="11. start 启动函数"></a>11. start 启动函数</h2><p>函数<code>start</code>执行一些仅在机器模式下允许的配置，然后切换到管理模式。RISC-V提供指令<code>mret</code>以进入管理模式，该指令最常用于将管理模式切换到机器模式的调用中返回。而<code>start</code>并非从这样的调用返回，而是执行以下操作：它在寄存器<code>mstatus</code>中将先前的运行模式改为管理模式，它通过将<code>main</code>函数的地址写入寄存器<code>mepc</code>将返回地址设为<code>main</code>，它通过向页表寄存器<code>satp</code>写入0来在管理模式下禁用虚拟地址转换，并将所有的中断和异常委托给管理模式。</p>
+<p>在进入管理模式之前，<code>start</code>还要执行另一项任务：对时钟芯片进行编程以产生计时器中断。清理完这些“家务”后，<code>start</code>通过调用<code>mret</code>“返回”到管理模式。这将导致程序计数器（PC）的值更改为<code>main</code>(<strong><em>kernel&#x2F;main.c</em></strong>:11)函数地址。</p>
+<p>在 <code>entry.S</code> 完成了最基础的栈设置后，CPU 仍处于最高权限的 <strong>机器模式 (Machine Mode)</strong>。<code>start()</code> 函数的核心任务是：<strong>完成硬件底层的初步配置，并从机器模式“降级”切换到内核通常运行的 监管者模式 (Supervisor Mode)，最终跳转到 <code>main()</code> 函数。</strong></p>
+<p>以下是代码的逐段详细解析：</p>
+<hr>
+<h3 id="1-设置特权级转换-Privilege-Mode-Transition"><a href="#1-设置特权级转换-Privilege-Mode-Transition" class="headerlink" title="1. 设置特权级转换 (Privilege Mode Transition)"></a>1. 设置特权级转换 (Privilege Mode Transition)</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">unsigned</span> <span class="type">long</span> x = r_mstatus();</span><br><span class="line">x &amp;= ~MSTATUS_MPP_MASK;</span><br><span class="line">x |= MSTATUS_MPP_S;</span><br><span class="line">w_mstatus(x);</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>逻辑</strong>：RISC-V 使用 <code>mstatus</code> 寄存器的 <code>MPP</code> 位来记录“执行 <code>mret</code> 指令后应该进入哪个模式”。</li>
+<li><strong>操作</strong>：代码将 <code>MPP</code> 位设置为 <code>S</code> 模式（Supervisor）。这样当函数末尾执行 <code>mret</code> 时，硬件会自动将特权级切换到 S 模式。</li>
+</ul>
+<hr>
+<h3 id="2-设置跳转目标-Setting-the-Entry-Point"><a href="#2-设置跳转目标-Setting-the-Entry-Point" class="headerlink" title="2. 设置跳转目标 (Setting the Entry Point)"></a>2. 设置跳转目标 (Setting the Entry Point)</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">w_mepc((uint64)main);</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>逻辑</strong>：<code>mepc</code> (Machine Exception Program Counter) 寄存器存储了执行 <code>mret</code> 后 CPU 应该跳转到的地址。</li>
+<li><strong>操作</strong>：将 <code>main</code> 函数的地址写入 <code>mepc</code>。这意味着切换到 S 模式后，CPU 将从内核的 <code>main()</code> 函数开始执行。</li>
+</ul>
+<hr>
+<h3 id="3-禁用分页与中断委托-Disabling-Paging-Delegation"><a href="#3-禁用分页与中断委托-Disabling-Paging-Delegation" class="headerlink" title="3. 禁用分页与中断委托 (Disabling Paging &amp; Delegation)"></a>3. 禁用分页与中断委托 (Disabling Paging &amp; Delegation)</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">w_satp(<span class="number">0</span>);</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>操作</strong>：将 <code>satp</code> 寄存器置 0 意味着在启动初期<strong>禁用虚拟内存分页</strong>，此时 CPU 直接访问物理地址。</li>
+</ul>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">w_medeleg(<span class="number">0xffff</span>);</span><br><span class="line">w_mideleg(<span class="number">0xffff</span>);</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>逻辑</strong>：默认情况下，所有异常和中断都在 M 模式处理。</li>
+<li><strong>操作</strong>：通过“委托”寄存器，将几乎所有的异常（medeleg）和中断（mideleg）交给 S 模式处理，这样内核才能通过我们之后要写的系统调用逻辑来接管异常。</li>
+</ul>
+<hr>
+<h3 id="4-开启内核中断支持"><a href="#4-开启内核中断支持" class="headerlink" title="4. 开启内核中断支持"></a>4. 开启内核中断支持</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">w_sie(r_sie() | SIE_SEIE | SIE_STIE | SIE_SSIE);</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>操作</strong>：开启 S 模式下的外部中断（SEIE）、时钟中断（STIE）和软件中断（SSIE）。</li>
+</ul>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">timerinit();</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>操作</strong>：调用 <code>timerinit</code> 配置 CLINT（核心本地中断器）以产生时钟中断。这是实现你之前提到的<strong>透明分时共享</strong>的基础。</li>
+</ul>
+<hr>
+<h3 id="5-存储-CPU-ID-The-tp-Register"><a href="#5-存储-CPU-ID-The-tp-Register" class="headerlink" title="5. 存储 CPU ID (The tp Register)"></a>5. 存储 CPU ID (The <code>tp</code> Register)</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">int</span> id = r_mhartid();</span><br><span class="line">w_tp(id);</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>逻辑</strong>：在 S 模式下直接读取 <code>mhartid</code> 可能受限。</li>
+<li><strong>操作</strong>：趁着还在 M 模式，读取当前核心 ID 并存入 <code>tp</code> (Thread Pointer) 寄存器。 以后内核代码只需调用 <code>cpuid()</code>（读取 <code>tp</code>）就能知道当前在哪个核上运行。</li>
+</ul>
+<hr>
+<h3 id="6-飞跃：执行-mret"><a href="#6-飞跃：执行-mret" class="headerlink" title="6. 飞跃：执行 mret"></a>6. 飞跃：执行 <code>mret</code></h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">asm</span> <span class="title function_">volatile</span><span class="params">(<span class="string">&quot;mret&quot;</span>)</span>;</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>核心动作</strong>：这是一条特殊的汇编指令。它会同时完成两件事：<ol>
+<li>根据此前设置的 <code>mstatus</code>，将特权级从 <strong>Machine</strong> 切换为 <strong>Supervisor</strong>。</li>
+<li>跳转到 <code>mepc</code> 指向的地址，即执行 <code>main()</code>。</li>
+</ol>
+</li>
+</ul>
+<hr>
+<h3 id="💡-为什么不直接在-M-模式下跑整个内核？"><a href="#💡-为什么不直接在-M-模式下跑整个内核？" class="headerlink" title="💡 为什么不直接在 M 模式下跑整个内核？"></a>💡 为什么不直接在 M 模式下跑整个内核？</h3><p>这是为了<strong>安全性（Isolation）</strong>。 M 模式权限太高，可以直接改写硬件任何角落。 将内核运行在 S 模式，而将用户程序运行在 U 模式（User），可以利用页表和硬件限制实现多层保护。</p>
+<h2 id="12-main-入口函数"><a href="#12-main-入口函数" class="headerlink" title="12. main 入口函数"></a>12. main 入口函数</h2><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">void</span></span><br><span class="line"></span><br><span class="line"><span class="title function_">main</span><span class="params">()</span></span><br><span class="line"></span><br><span class="line">&#123;</span><br><span class="line"></span><br><span class="line">  <span class="keyword">if</span>(cpuid() == <span class="number">0</span>)&#123;</span><br><span class="line"></span><br><span class="line">    consoleinit();</span><br><span class="line"></span><br><span class="line">    printfinit();</span><br><span class="line"></span><br><span class="line">    <span class="built_in">printf</span>(<span class="string">&quot;\n&quot;</span>);</span><br><span class="line"></span><br><span class="line">    <span class="built_in">printf</span>(<span class="string">&quot;xv6 kernel is booting\n&quot;</span>);</span><br><span class="line"></span><br><span class="line">    <span class="built_in">printf</span>(<span class="string">&quot;\n&quot;</span>);</span><br><span class="line"></span><br><span class="line">    kinit();         <span class="comment">// physical page allocator</span></span><br><span class="line"></span><br><span class="line">    kvminit();       <span class="comment">// create kernel page table</span></span><br><span class="line"></span><br><span class="line">    kvminithart();   <span class="comment">// turn on paging</span></span><br><span class="line"></span><br><span class="line">    procinit();      <span class="comment">// process table</span></span><br><span class="line"></span><br><span class="line">    trapinit();      <span class="comment">// trap vectors</span></span><br><span class="line"></span><br><span class="line">    trapinithart();  <span class="comment">// install kernel trap vector</span></span><br><span class="line"></span><br><span class="line">    plicinit();      <span class="comment">// set up interrupt controller</span></span><br><span class="line"></span><br><span class="line">    plicinithart();  <span class="comment">// ask PLIC for device interrupts</span></span><br><span class="line"></span><br><span class="line">    binit();         <span class="comment">// buffer cache</span></span><br><span class="line"></span><br><span class="line">    iinit();         <span class="comment">// inode cache</span></span><br><span class="line"></span><br><span class="line">    fileinit();      <span class="comment">// file table</span></span><br><span class="line"></span><br><span class="line">    virtio_disk_init(); <span class="comment">// emulated hard disk</span></span><br><span class="line"></span><br><span class="line">    userinit();      <span class="comment">// first user process</span></span><br><span class="line"></span><br><span class="line">    __sync_synchronize();</span><br><span class="line"></span><br><span class="line">    started = <span class="number">1</span>;</span><br><span class="line"></span><br><span class="line">  &#125; <span class="keyword">else</span> &#123;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">while</span>(started == <span class="number">0</span>)</span><br><span class="line"></span><br><span class="line">      ;</span><br><span class="line"></span><br><span class="line">    __sync_synchronize();</span><br><span class="line"></span><br><span class="line">    <span class="built_in">printf</span>(<span class="string">&quot;hart %d starting\n&quot;</span>, cpuid());</span><br><span class="line"></span><br><span class="line">    kvminithart();    <span class="comment">// turn on paging</span></span><br><span class="line"></span><br><span class="line">    trapinithart();   <span class="comment">// install kernel trap vector</span></span><br><span class="line"></span><br><span class="line">    plicinithart();   <span class="comment">// ask PLIC for device interrupts</span></span><br><span class="line"></span><br><span class="line">  &#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line">  scheduler();        </span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>xv6支持SMP，这是它与其他教学用操作系统不同的地方。通过以上代码我们可以看到，当我们以多核方式运行xv6时，从核（hart 0外的其他hart）会先自旋等待主核完成必要的初始化，再对从核进行初始化，最后调用调度器开始跑第一个用户程序。</p>
+<p>必要说明：</p>
+<hr>
+<h3 id="1-sync-synchronize-：内存屏障-Memory-Barrier"><a href="#1-sync-synchronize-：内存屏障-Memory-Barrier" class="headerlink" title="1. __sync_synchronize()：内存屏障 (Memory Barrier)"></a>1. <code>__sync_synchronize()</code>：内存屏障 (Memory Barrier)</h3><p>这并不是一个普通的函数，而是一个由编译器（GCC&#x2F;Clang）提供的<strong>内置原语（Built-in）</strong>。它告诉 CPU 和编译器：<strong>在这里筑起一道墙。</strong></p>
+<ul>
+<li><strong>防止指令重排</strong>：为了提高性能，现代 CPU 和编译器经常会打乱指令的执行顺序。例如，主核在初始化时：<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">kinit();    <span class="comment">// A</span></span><br><span class="line">started = <span class="number">1</span>; <span class="comment">// B</span></span><br></pre></td></tr></table></figure>
+如果没有屏障，CPU 可能认为 A 和 B 互不依赖，从而先执行 B。此时，从核看到 <code>started == 1</code> 冲了进去，但 <code>kinit</code> 还没写完，系统直接崩溃。</li>
+<li><strong>确保内存可见性</strong>：该指令生成 RISC-V 的 <code>fence</code> 汇编指令。它强制要求当前核心将所有挂起的“写操作”刷入内存，并确保其他核心能读到最新的值。</li>
+</ul>
+<p>附带编写xv6常用的内置函数：</p>
+<h3 id="🛠️-编写操作系统必备的-GCC-Built-in-总结"><a href="#🛠️-编写操作系统必备的-GCC-Built-in-总结" class="headerlink" title="🛠️ 编写操作系统必备的 GCC Built-in 总结"></a>🛠️ 编写操作系统必备的 GCC Built-in 总结</h3><p>在 xv6 或 Linux 内核开发中，以下内置函数是出现频率最高、最不可或缺的：</p>
+<h4 id="1-并发与同步-Atomic-Operations"><a href="#1-并发与同步-Atomic-Operations" class="headerlink" title="1. 并发与同步 (Atomic Operations)"></a>1. 并发与同步 (Atomic Operations)</h4><p>在多核 (SMP) 环境下，这些函数确保内存操作的原子性。</p>
+<ul>
+<li><strong><code>__sync_synchronize()</code></strong>: 产生一个全内存屏障（Full Memory Barrier），确保指令不被乱序执行。</li>
+<li><strong><code>__sync_lock_test_and_set(&amp;lock, value)</code></strong>: 原子性地将 <code>value</code> 写入 <code>lock</code> 并返回旧值。这是实现<strong>自旋锁 (Spinlock)</strong> 的核心。</li>
+<li><strong><code>__sync_lock_release(&amp;lock)</code></strong>: 原子性地释放锁并清零。</li>
+</ul>
+<h4 id="2-内存与指针操作-Memory-Utilities"><a href="#2-内存与指针操作-Memory-Utilities" class="headerlink" title="2. 内存与指针操作 (Memory Utilities)"></a>2. 内存与指针操作 (Memory Utilities)</h4><p>内核经常需要手动管理内存布局或初始化结构体。</p>
+<ul>
+<li><strong><code>__builtin_memset(dest, c, n)</code></strong>: 虽然内核通常会自己实现 <code>memset</code>，但在某些编译器优化场景下，GCC 会自动调用这个内置版本以提高速度。</li>
+<li><strong><code>__builtin_memcpy(dest, src, n)</code></strong>: 同上，用于高效的内存拷贝。</li>
+<li><strong><code>__builtin_return_address(level)</code></strong>: 返回当前函数（或其调用者）的返回地址。常用于<strong>内核堆栈回溯 (Stack Backtrace)</strong> 和调试。</li>
+</ul>
+<h4 id="3-性能优化与分支预测-Optimization-Hints"><a href="#3-性能优化与分支预测-Optimization-Hints" class="headerlink" title="3. 性能优化与分支预测 (Optimization Hints)"></a>3. 性能优化与分支预测 (Optimization Hints)</h4><p>内核代码对执行路径的效率要求极高。</p>
+<ul>
+<li><strong><code>__builtin_expect(exp, c)</code></strong>: 告诉编译器表达式 <code>exp</code> 的值大概率是 <code>c</code>。<ul>
+<li>在内核中常用宏包装：<code>#define likely(x) __builtin_expect(!!(x), 1)</code>。</li>
+<li><strong>作用</strong>：帮助编译器优化流水线和分支预测，减少 CPU 指令跳转开销。</li>
+</ul>
+</li>
+<li><strong><code>__builtin_unreachable()</code></strong>: 告诉编译器代码永远不会到达此处。用于优化那些本该死循环或必定异常退出的路径。</li>
+</ul>
+<h4 id="4-类型与对齐-Type-Alignment"><a href="#4-类型与对齐-Type-Alignment" class="headerlink" title="4. 类型与对齐 (Type &amp; Alignment)"></a>4. 类型与对齐 (Type &amp; Alignment)</h4><ul>
+<li><strong><code>__builtin_types_compatible_p(t1, t2)</code></strong>: 判断两个类型是否兼容。在编写通用的内核宏时非常有用。</li>
+<li><strong><code>__builtin_offsetof(type, member)</code></strong>: 获取结构体成员的偏移量。xv6 和 Linux 内核中的 <code>container_of</code> 宏底层往往依赖它。</li>
+</ul>
+<h2 id="13-userinit-第一个用户程序"><a href="#13-userinit-第一个用户程序" class="headerlink" title="13. userinit 第一个用户程序"></a>13. userinit 第一个用户程序</h2><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// Set up first user process.</span></span><br><span class="line"></span><br><span class="line"><span class="type">void</span></span><br><span class="line"></span><br><span class="line"><span class="title function_">userinit</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line"></span><br><span class="line">&#123;</span><br><span class="line"></span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">proc</span> *<span class="title">p</span>;</span></span><br><span class="line"></span><br><span class="line">  p = allocproc();</span><br><span class="line"></span><br><span class="line">  initproc = p;</span><br><span class="line"></span><br><span class="line">  <span class="comment">// allocate one user page and copy init&#x27;s instructions</span></span><br><span class="line"></span><br><span class="line">  <span class="comment">// and data into it.</span></span><br><span class="line"></span><br><span class="line">  uvminit(p-&gt;pagetable, initcode, <span class="keyword">sizeof</span>(initcode));</span><br><span class="line"></span><br><span class="line">  p-&gt;sz = PGSIZE;</span><br><span class="line"></span><br><span class="line">  <span class="comment">// prepare for the very first &quot;return&quot; from kernel to user.</span></span><br><span class="line"></span><br><span class="line">  p-&gt;trapframe-&gt;epc = <span class="number">0</span>;      <span class="comment">// user program counter</span></span><br><span class="line"></span><br><span class="line">  p-&gt;trapframe-&gt;sp = PGSIZE;  <span class="comment">// user stack pointer</span></span><br><span class="line"></span><br><span class="line">  safestrcpy(p-&gt;name, <span class="string">&quot;initcode&quot;</span>, <span class="keyword">sizeof</span>(p-&gt;name));</span><br><span class="line"></span><br><span class="line">  p-&gt;cwd = namei(<span class="string">&quot;/&quot;</span>);</span><br><span class="line"></span><br><span class="line">  p-&gt;state = RUNNABLE;</span><br><span class="line"></span><br><span class="line">  release(&amp;p-&gt;lock);</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>在<code>main</code>(<strong><em>kernel&#x2F;main.c</em></strong>:11)初始化几个设备和子系统后，便通过调用<code>userinit</code> (<strong><em>kernel&#x2F;proc.c</em></strong>:212)创建第一个进程，第一个进程执行一个用RISC-V程序集写的小型程序：initcode.S (user&#x2F;initcode.S:1)，它通过调用<code>exec</code>系统调用重新进入内核。</p>
+<h3 id="1-代码逐行详解"><a href="#1-代码逐行详解" class="headerlink" title="1. 代码逐行详解"></a>1. 代码逐行详解</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">void</span> <span class="title function_">userinit</span><span class="params">(<span class="type">void</span>)</span> &#123;</span><br><span class="line">  <span class="class"><span class="keyword">struct</span> <span class="title">proc</span> *<span class="title">p</span>;</span></span><br><span class="line"></span><br><span class="line">  <span class="comment">// 1. 分配进程结构体</span></span><br><span class="line">  p = allocproc();</span><br><span class="line">  initproc = p;</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>allocproc()</code></strong>：在全局进程表 <code>proc[NPROC]</code> 中找一个 <code>UNUSED</code> 状态的槽位，初始化其内核栈、进程 ID (PID) 等基础数据。</li>
+<li><strong><code>initproc</code></strong>：将这个进程记录在全局变量 <code>initproc</code> 中，它是以后所有孤儿进程的“收容所”。</li>
+</ul>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// 2. 初始化虚拟内存与注入 initcode</span></span><br><span class="line">uvminit(p-&gt;pagetable, initcode, <span class="keyword">sizeof</span>(initcode));</span><br><span class="line">p-&gt;sz = PGSIZE;</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>uvminit()</code></strong>：这是核心步骤。它为进程分配一页（4096 字节）物理内存，并将硬编码在内核里的 <code>initcode</code> 机器码拷贝进去。</li>
+<li><strong><code>p-&gt;sz</code></strong>：设置进程的内存大小为一页。此时，进程的虚拟地址 <code>0</code> 处就是 <code>initcode</code> 指令的起始位置。</li>
+</ul>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// 3. 伪造“中断返回”现场</span></span><br><span class="line">p-&gt;trapframe-&gt;epc = <span class="number">0</span>;      <span class="comment">// 用户程序计数器</span></span><br><span class="line">p-&gt;trapframe-&gt;sp = PGSIZE;  <span class="comment">// 用户栈指针</span></span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>epc = 0</code></strong>：告诉 CPU，当从内核态切换到用户态时，从虚拟地址 <code>0</code> 开始执行（即 <code>initcode</code>）。</li>
+<li><strong><code>sp = PGSIZE</code></strong>：将用户栈指针指向这一页内存的顶部（栈向下生长）。</li>
+</ul>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">  <span class="comment">// 4. 设置基本信息与状态</span></span><br><span class="line">  safestrcpy(p-&gt;name, <span class="string">&quot;initcode&quot;</span>, <span class="keyword">sizeof</span>(p-&gt;name));</span><br><span class="line">  p-&gt;cwd = namei(<span class="string">&quot;/&quot;</span>);         <span class="comment">// 设置根目录为当前工作目录</span></span><br><span class="line">  p-&gt;state = RUNNABLE;         <span class="comment">// 标记为就绪状态</span></span><br><span class="line">  release(&amp;p-&gt;lock);           <span class="comment">// 释放进程锁</span></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>RUNNABLE</code></strong>：一旦状态变为“就绪”，主核或其他核的 <code>scheduler()</code>（调度器）就会在下一轮循环中选中它并运行。</li>
+</ul>
+<h3 id="2-userinit-建立的进程内存布局"><a href="#2-userinit-建立的进程内存布局" class="headerlink" title="2. userinit 建立的进程内存布局"></a>2. <code>userinit</code> 建立的进程内存布局</h3><p>第一个进程的内存结构非常简单，只有一个物理页：</p>
+<table>
+<thead>
+<tr>
+<th><strong>虚拟地址</strong></th>
+<th><strong>内容</strong></th>
+<th><strong>说明</strong></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>0x0000</strong></td>
+<td><code>initcode</code> 指令</td>
+<td>包含 <code>exec(&quot;/init&quot;)</code> 的机器码</td>
+</tr>
+<tr>
+<td><strong>…</strong></td>
+<td>空闲空间</td>
+<td>用于 <code>initcode</code> 运行时的临时数据</td>
+</tr>
+<tr>
+<td><strong>0x1000</strong></td>
+<td>栈顶 (Initial SP)</td>
+<td>指向 <code>PGSIZE</code> (4096)</td>
+</tr>
+</tbody></table>
+<h3 id="3-为什么这个函数很重要？"><a href="#3-为什么这个函数很重要？" class="headerlink" title="3. 为什么这个函数很重要？"></a>3. 为什么这个函数很重要？</h3><p><code>userinit</code> 完成了从<strong>内核环境</strong>向<strong>用户环境</strong>的跨越。它手动配置了三件大事：</p>
+<ol>
+<li><strong>物理资源</strong>：通过 <code>kalloc</code> 分配了第一页用户内存。</li>
+<li><strong>映射关系</strong>：通过 <code>uvminit</code> 建立了第一张用户页表。</li>
+<li><strong>运行环境</strong>：通过 <code>trapframe</code> 伪造了一个看起来像是刚被中断的用户态现场。</li>
+</ol>
+<h3 id="4-initcode-讲解"><a href="#4-initcode-讲解" class="headerlink" title="4. initcode 讲解"></a>4. initcode 讲解</h3><p>在 <code>userinit</code> 函数中，<code>initcode</code> 是 xv6 系统启动的**“第一把火”<strong>。它是一段极小的、直<code>initcode</code> 的本质是一个</strong>二进制镜像**（Binary Blob）。它并不是一个普通的 C 函数，而是由 <code>user/initcode.S</code> 汇编文件编译出来的<strong>机器指令流</strong>。</p>
+<p>在内核编译时，编译器将这段汇编代码转换成 RISC-V 指令，并将其直接嵌入到内核的二进制数据段中。<code>userinit</code> 的任务就是创建一个空进程，然后把这段“死数据”像灌装饮料一样灌进这个进程的虚拟内存空间。接用机器码硬编码在内核里的程序。</p>
+<p>由于这是系统第一个进程，此时还没有 <code>exec</code> 对应的文件系统支持，所以它必须“白手起家”。它的核心任务只有一件事：<strong>通过系统调用加载真正的 <code>/init</code> 程序</strong>。</p>
+<p>它的逻辑伪代码如下：</p>
+<ol>
+<li><strong>准备参数</strong>：将字符串 <code>&quot;/init&quot;</code> 的地址放入寄存器。</li>
+<li><strong>触发系统调用</strong>：执行 <code>exec(&quot;/init&quot;, argv)</code> 指令。</li>
+<li><strong>死循环</strong>：如果 <code>exec</code> 失败，就进入死循环。</li>
+</ol>
+<p>这就是操作系统“鸡生蛋，蛋生鸡”问题的解法：</p>
+<ul>
+<li>用户态程序需要 <code>exec</code> 系统调用才能从磁盘加载。</li>
+<li>但 <code>exec</code> 必须在某个已经存在的进程中运行。</li>
+<li><code>userinit</code> 配合 <code>initcode</code> 手动创造了这个“始祖进程”。一旦 <code>initcode</code> 成功执行了 <code>exec(&quot;/init&quot;)</code>，它就会被真正的 <code>/init</code> 程序覆盖，从而开启我们熟悉的 Shell 环境。</li>
+</ul>
+<h2 id="14-userinit-S-用户态起始程序"><a href="#14-userinit-S-用户态起始程序" class="headerlink" title="14. userinit.S 用户态起始程序"></a>14. userinit.S 用户态起始程序</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br></pre></td><td class="code"><pre><span class="line"># Initial process that execs /init.</span><br><span class="line"></span><br><span class="line"># This code runs in user space.</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line">#include &quot;syscall.h&quot;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"># exec(init, argv)</span><br><span class="line"></span><br><span class="line">.globl start</span><br><span class="line"></span><br><span class="line">start:</span><br><span class="line"></span><br><span class="line">        la a0, init</span><br><span class="line"></span><br><span class="line">        la a1, argv</span><br><span class="line"></span><br><span class="line">        li a7, SYS_exec</span><br><span class="line"></span><br><span class="line">        ecall</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"># for(;;) exit();</span><br><span class="line"></span><br><span class="line">exit:</span><br><span class="line"></span><br><span class="line">        li a7, SYS_exit</span><br><span class="line"></span><br><span class="line">        ecall</span><br><span class="line"></span><br><span class="line">        jal exit</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"># char init[] = &quot;/init\0&quot;;</span><br><span class="line"></span><br><span class="line">init:</span><br><span class="line"></span><br><span class="line">  .string &quot;/init\0&quot;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"># char *argv[] = &#123; init, 0 &#125;;</span><br><span class="line"></span><br><span class="line">.p2align 2</span><br><span class="line"></span><br><span class="line">argv:</span><br><span class="line"></span><br><span class="line">  .long init</span><br><span class="line"></span><br><span class="line">  .long 0</span><br></pre></td></tr></table></figure>
+
+<p>这段汇编代码 <code>user/initcode.S</code>是 xv6 系统中<strong>第一个在用户态（User Mode）运行的程序</strong>。它的唯一使命是“点火”：通过调用系统调用来加载并运行真正的初始化程序 <code>/init</code>。</p>
+<p>以下是这段代码的详细拆解：</p>
+<hr>
+<h3 id="1-准备-exec-系统调用的参数"><a href="#1-准备-exec-系统调用的参数" class="headerlink" title="1. 准备 exec 系统调用的参数"></a>1. 准备 <code>exec</code> 系统调用的参数</h3><p>在 RISC-V 的调用约定中，函数或系统调用的参数通常通过 <code>a0</code>, <code>a1</code> 等寄存器传递。</p>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"># exec(init, argv)</span><br><span class="line">start:</span><br><span class="line">        la a0, init   # 将字符串 &quot;/init\0&quot; 的地址加载到 a0</span><br><span class="line">        la a1, argv   # 将参数数组 argv 的地址加载到 a1</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>la a0, init</code></strong>：<code>init</code> 标签指向的是字符串 <code>&quot;/init\0&quot;</code>。这是 <code>exec</code> 系统调用的第一个参数，即要执行的文件路径。</li>
+<li><strong><code>la a1, argv</code></strong>：<code>argv</code> 标签指向一个指针数组。按照 <code>exec</code> 的要求，第二个参数必须是一个以 <code>NULL</code> 结尾的数组，其中 <code>argv[0]</code> 通常是程序名。</li>
+</ul>
+<hr>
+<h3 id="2-触发系统调用-ecall"><a href="#2-触发系统调用-ecall" class="headerlink" title="2. 触发系统调用 (ecall)"></a>2. 触发系统调用 (<code>ecall</code>)</h3><p>这是从用户态切换到内核态的关键时刻。</p>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">li a7, SYS_exec  # 将系统调用号（SYS_exec）放入 a7</span><br><span class="line">ecall            # 触发环境调用（Environment Call）</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong><code>li a7, SYS_exec</code></strong>：内核通过 <code>a7</code> 寄存器来识别用户想要执行哪一个系统调用。</li>
+<li><strong><code>ecall</code></strong>：这是一条硬件指令。执行它会引发一个异常（Trap），导致 CPU 暂停当前用户程序的运行，提升特权级到 <strong>Supervisor Mode</strong>，并跳转到内核预设的异常处理入口（<code>trampoline</code>）。</li>
+</ul>
+<hr>
+<h3 id="3-错误处理与退出"><a href="#3-错误处理与退出" class="headerlink" title="3. 错误处理与退出"></a>3. 错误处理与退出</h3><p>正常情况下，<code>exec</code> 成功后会覆盖当前进程的内存，永远不会返回到这里。如果代码运行到了 <code>exit</code> 标签，说明 <code>exec</code> 失败了。</p>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">exit:</span><br><span class="line">        li a7, SYS_exit  # 如果 exec 失败，准备调用 exit 系统调用</span><br><span class="line">        ecall            # 再次触发 ecall 进入内核注销进程</span><br><span class="line">        jal exit         # 如果 exit 也失败了，就在这里死循环（Jump and Link）</span><br></pre></td></tr></table></figure>
+
+<hr>
+<h3 id="4-数据段定义"><a href="#4-数据段定义" class="headerlink" title="4. 数据段定义"></a>4. 数据段定义</h3><p>这些数据会被 <code>userinit</code> 函数通过 <code>uvminit</code> 拷贝到物理内存页中。</p>
+<p>代码段</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">init:</span><br><span class="line">  .string &quot;/init\0&quot;      # 定义文件路径字符串</span><br><span class="line"></span><br><span class="line">.p2align 2               # 确保 4 字节对齐（指针需要对齐访问）</span><br><span class="line">argv:</span><br><span class="line">  .long init             # argv[0] 指向上面的字符串地址</span><br><span class="line">  .long 0                # argv[1] 为 NULL，标记数组结束</span><br></pre></td></tr></table></figure>
+
+<h2 id="15-init-c-用户态初始化程序"><a href="#15-init-c-用户态初始化程序" class="headerlink" title="15. init.c 用户态初始化程序"></a>15. init.c 用户态初始化程序</h2><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// init: The initial user-level program</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;kernel/types.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;kernel/stat.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;kernel/spinlock.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;kernel/sleeplock.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;kernel/fs.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;kernel/file.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;user/user.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&quot;kernel/fcntl.h&quot;</span></span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="type">char</span> *argv[] = &#123; <span class="string">&quot;sh&quot;</span>, <span class="number">0</span> &#125;;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"><span class="type">int</span></span><br><span class="line"></span><br><span class="line"><span class="title function_">main</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line"></span><br><span class="line">&#123;</span><br><span class="line"></span><br><span class="line">  <span class="type">int</span> pid, wpid;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line">  <span class="keyword">if</span>(open(<span class="string">&quot;console&quot;</span>, O_RDWR) &lt; <span class="number">0</span>)&#123;</span><br><span class="line"></span><br><span class="line">    mknod(<span class="string">&quot;console&quot;</span>, CONSOLE, <span class="number">0</span>);</span><br><span class="line"></span><br><span class="line">    open(<span class="string">&quot;console&quot;</span>, O_RDWR);</span><br><span class="line"></span><br><span class="line">  &#125;</span><br><span class="line"></span><br><span class="line">  dup(<span class="number">0</span>);  <span class="comment">// stdout</span></span><br><span class="line"></span><br><span class="line">  dup(<span class="number">0</span>);  <span class="comment">// stderr</span></span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line">  <span class="keyword">for</span>(;;)&#123;</span><br><span class="line"></span><br><span class="line">    <span class="built_in">printf</span>(<span class="string">&quot;init: starting sh\n&quot;</span>);</span><br><span class="line"></span><br><span class="line">    pid = fork();</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span>(pid &lt; <span class="number">0</span>)&#123;</span><br><span class="line"></span><br><span class="line">      <span class="built_in">printf</span>(<span class="string">&quot;init: fork failed\n&quot;</span>);</span><br><span class="line"></span><br><span class="line">      <span class="built_in">exit</span>(<span class="number">1</span>);</span><br><span class="line"></span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span>(pid == <span class="number">0</span>)&#123;</span><br><span class="line"></span><br><span class="line">      exec(<span class="string">&quot;sh&quot;</span>, argv);</span><br><span class="line"></span><br><span class="line">      <span class="built_in">printf</span>(<span class="string">&quot;init: exec sh failed\n&quot;</span>);</span><br><span class="line"></span><br><span class="line">      <span class="built_in">exit</span>(<span class="number">1</span>);</span><br><span class="line"></span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line"></span><br><span class="line">    <span class="keyword">for</span>(;;)&#123;</span><br><span class="line"></span><br><span class="line">      <span class="comment">// this call to wait() returns if the shell exits,</span></span><br><span class="line"></span><br><span class="line">      <span class="comment">// or if a parentless process exits.</span></span><br><span class="line"></span><br><span class="line">      wpid = wait((<span class="type">int</span> *) <span class="number">0</span>);</span><br><span class="line"></span><br><span class="line">      <span class="keyword">if</span>(wpid == pid)&#123;</span><br><span class="line"></span><br><span class="line">        <span class="comment">// the shell exited; restart it.</span></span><br><span class="line"></span><br><span class="line">        <span class="keyword">break</span>;</span><br><span class="line"></span><br><span class="line">      &#125; <span class="keyword">else</span> <span class="keyword">if</span>(wpid &lt; <span class="number">0</span>)&#123;</span><br><span class="line"></span><br><span class="line">        <span class="built_in">printf</span>(<span class="string">&quot;init: wait returned an error\n&quot;</span>);</span><br><span class="line"></span><br><span class="line">        <span class="built_in">exit</span>(<span class="number">1</span>);</span><br><span class="line"></span><br><span class="line">      &#125; <span class="keyword">else</span> &#123;</span><br><span class="line"></span><br><span class="line">        <span class="comment">// it was a parentless process; do nothing.</span></span><br><span class="line"></span><br><span class="line">      &#125;</span><br><span class="line"></span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">  &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>在内核搭起第一个用户进程后，之后发生的一切都很简单了。init.c拉起了一个shell，使得用户程序可以正常运转。</p>
+</div>
+
+<h2 id="六、真实世界"><a href="#六、真实世界" class="headerlink" title="六、真实世界"></a>六、真实世界</h2><ul>
+<li>多线程机制 (Threads)：xv6 进程内部只有单条执行流（单线程）。而 Linux&#x2F;Windows 支持一个进程包含多个共享地址空间<br>的线程。Linux 通过 clone() 系统调用精细控制线程间共享的资源。</li>
+<li>内核架构：Linux 采用宏内核；L4 &#x2F; Minix &#x2F; QNX 采用微内核，广泛应用于嵌入式与高安全领域。</li>
+</ul>
+</article><div class="post-copyright"><div class="post-copyright__author"><span class="post-copyright-meta"><i class="fas fa-circle-user fa-fw"></i>文章作者: </span><span class="post-copyright-info"><a href="https://lancelot130.github.io">Lancelot</a></span></div><div class="post-copyright__type"><span class="post-copyright-meta"><i class="fas fa-square-arrow-up-right fa-fw"></i>文章链接: </span><span class="post-copyright-info"><a href="https://lancelot130.github.io/2026/12/11/MIT-xv6-Chapter-2-Operating-System-Organization/">https://lancelot130.github.io/2026/12/11/MIT-xv6-Chapter-2-Operating-System-Organization/</a></span></div><div class="post-copyright__notice"><span class="post-copyright-meta"><i class="fas fa-circle-exclamation fa-fw"></i>版权声明: </span><span class="post-copyright-info">本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a> 许可协议。转载请注明来源 <a href="https://lancelot130.github.io" target="_blank">Lancelot</a>！</span></div></div><div class="tag_share"><div class="post-meta__tag-list"><a class="post-meta__tags" href="/tags/xv6/">xv6</a><a class="post-meta__tags" href="/tags/OS/">OS</a></div><div class="post-share"><div class="social-share" data-image="/img/ushio.jpeg" data-sites="facebook,x,wechat,weibo,qq"></div><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/butterfly-extsrc@1.1.6/sharejs/dist/css/share.min.css" media="print" onload="this.media='all'"><script src="https://cdn.jsdelivr.net/npm/butterfly-extsrc@1.1.6/sharejs/dist/js/social-share.min.js" defer></script></div></div><nav class="pagination-post" id="pagination"><a class="pagination-related full-width" href="/2026/11/25/MIT-xv6-Chapter-1-Operatin-System-Interfaces/" title="MIT xv6 Chapter 1 操作系统接口"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-right"><div class="info-1"><div class="info-item-1">下一篇</div><div class="info-item-2">MIT xv6 Chapter 1 操作系统接口</div></div><div class="info-2"><div class="info-item-1">MIT xv6 Chapter 1 操作系统接口一、操作系统概述与接口设计操作系统操作系统的核心职责在于在多个应用程序之间共享计算机硬件，提供比底层硬件本身更丰富、更易用的抽象服务。概述而言，操作系统承担四大关键任务：   硬件抽象：掩盖不同厂商与型号的磁盘、网卡、显示设备硬件差异，向应用程序提供统一、一致的抽象接口。    资源复用与共享：在多任务环境下协调 CPU、内存与存储资源，使多个程序能够同时（或看似同时）高效运行且不发生混乱。    隔离与安全保护：建立严格的安全保护边界，防止错误或恶意的应用程序破坏其他程序或操作系统内核自身的运行状态。    高性能保障：确保操作系统自身提供的抽象层不会成为应用程序充分发挥硬件性能的瓶颈。    接口设计的权衡矛盾操作系统的“接口”本质上就是内核向用户程序提供的一组系统调用集合。它将底层的物理硬件（如 CPU、内存、磁盘）封装抽象成应用程序可以直接调用的高层服务（如进程、文件描述符、管道）。 操作系统接口的设计充满了挑战。一方面，开发者希望接口尽可能简单而狭窄，这能大大降低内核实现的复杂度与出错率；另一方面，应用程序又渴望获取丰富而...</div></div></div></a></nav><div class="relatedPosts"><div class="headline"><i class="fas fa-thumbs-up fa-fw"></i><span>相关推荐</span></div><div class="relatedPosts-list"><a class="pagination-related" href="/2026/11/25/MIT-xv6-Chapter-1-Operatin-System-Interfaces/" title="MIT xv6 Chapter 1 操作系统接口"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-11-25</div><div class="info-item-2">MIT xv6 Chapter 1 操作系统接口</div></div><div class="info-2"><div class="info-item-1">MIT xv6 Chapter 1 操作系统接口一、操作系统概述与接口设计操作系统操作系统的核心职责在于在多个应用程序之间共享计算机硬件，提供比底层硬件本身更丰富、更易用的抽象服务。概述而言，操作系统承担四大关键任务：   硬件抽象：掩盖不同厂商与型号的磁盘、网卡、显示设备硬件差异，向应用程序提供统一、一致的抽象接口。    资源复用与共享：在多任务环境下协调 CPU、内存与存储资源，使多个程序能够同时（或看似同时）高效运行且不发生混乱。    隔离与安全保护：建立严格的安全保护边界，防止错误或恶意的应用程序破坏其他程序或操作系统内核自身的运行状态。    高性能保障：确保操作系统自身提供的抽象层不会成为应用程序充分发挥硬件性能的瓶颈。    接口设计的权衡矛盾操作系统的“接口”本质上就是内核向用户程序提供的一组系统调用集合。它将底层的物理硬件（如 CPU、内存、磁盘）封装抽象成应用程序可以直接调用的高层服务（如进程、文件描述符、管道）。 操作系统接口的设计充满了挑战。一方面，开发者希望接口尽可能简单而狭窄，这能大大降低内核实现的复杂度与出错率；另一方面，应用程序又渴望获取丰富而...</div></div></div></a></div></div></div><div class="aside-content" id="aside-content"><div class="card-widget card-info text-center"><div class="avatar-img"><img src="/img/ushio.jpeg" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="author-info-name">Lancelot</div><div class="author-info-description">我们即使不能拥有足够的冰糖，但仍可以品尝清澈透明的风、啜饮桃红色的美丽朝阳。</div><div class="site-data"><a href="/archives/"><div class="headline">文章</div><div class="length-num">4</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">7</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">1</div></a></div><div class="card-info-social-icons"><a class="social-icon" href="https://github.com/Lancelot130" target="_blank" title="Github"><i class="fab fa-github" style="color: #24292e;"></i></a><a class="social-icon" href="mailto:lance.qingyu@gmail.com" target="_blank" title="Email"><i class="fas fa-envelope" style="color: #4a7dbe;"></i></a><a class="social-icon" href="javascript:void(0)" target="_blank" title="lancelottttt_qy"><i class="fab fa-weixin" style="color: #07C160;"></i></a><a class="social-icon" href="javascript:void(0)" target="_blank" title="2896761087"><i class="fab fa-qq" style="color: #12B7F5;"></i></a><a class="social-icon" href="https://x.com/xing_qi31237" target="_blank" title="X"><i class="fab fa-x-twitter" style="color: #0f0f0f;"></i></a></div></div><div class="card-widget card-announcement"><div class="item-headline"><i class="fas fa-bullhorn fa-shake"></i><span>公告</span></div><div class="announcement_content">2026/12/13 更新了 6.S081 chapter 2</div></div><div class="sticky_layout"><div class="card-widget" id="card-toc"><div class="item-headline"><i class="fas fa-stream"></i><span>目录</span><span class="toc-percentage"></span></div><div class="toc-content"><ol class="toc"><li class="toc-item toc-level-1"><a class="toc-link" href="#MIT-xv6-Chapter-2-%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84"><span class="toc-number">1.</span> <span class="toc-text">MIT xv6 Chapter 2 操作系统架构</span></a><ol class="toc-child"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E3%80%81%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E6%A0%B8%E5%BF%83%E7%9B%AE%E6%A0%87%E4%B8%8E%E7%89%A9%E7%90%86%E8%B5%84%E6%BA%90%E6%8A%BD%E8%B1%A1"><span class="toc-number">1.1.</span> <span class="toc-text">一、操作系统核心目标与物理资源抽象</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1%E3%80%81%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E7%9A%84%E6%A0%B8%E5%BF%83%E9%9C%80%E6%B1%82"><span class="toc-number">1.1.1.</span> <span class="toc-text">1、操作系统的核心需求</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#1-2-%E9%9D%99%E6%80%81%E5%BA%93%E6%A8%A1%E5%BC%8F-Library-Approach-%E7%9A%84%E7%BC%BA%E9%99%B7"><span class="toc-number">1.1.2.</span> <span class="toc-text">1.2 静态库模式 (Library Approach) 的缺陷</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3%E3%80%81%E7%89%A9%E7%90%86%E8%B5%84%E6%BA%90%E7%9A%84%E6%8A%BD%E8%B1%A1"><span class="toc-number">1.1.3.</span> <span class="toc-text">3、物理资源的抽象</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%8C%E3%80%81%E7%A1%AC%E4%BB%B6%E7%89%B9%E6%9D%83%E7%BA%A7%E4%B8%8E%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E8%BE%B9%E7%95%8C"><span class="toc-number">1.2.</span> <span class="toc-text">二、硬件特权级与系统调用边界</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1%E3%80%81RISC-V-%E6%9E%B6%E6%9E%84%E4%B8%8B%E7%9A%84%E4%B8%89%E7%BA%A7%E8%BF%90%E8%A1%8C%E6%A8%A1%E5%BC%8F"><span class="toc-number">1.2.1.</span> <span class="toc-text">1、RISC-V 架构下的三级运行模式</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2%E3%80%81%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E4%B8%8E-ecall-sret-%E6%9C%BA%E5%88%B6"><span class="toc-number">1.2.2.</span> <span class="toc-text">2、系统调用与 ecall &#x2F; sret 机制</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%89%E3%80%81%E5%86%85%E6%A0%B8%E6%9E%B6%E6%9E%84%E5%AF%B9%E6%AF%94%EF%BC%9A%E5%AE%8F%E5%86%85%E6%A0%B8-vs-%E5%BE%AE%E5%86%85%E6%A0%B8"><span class="toc-number">1.3.</span> <span class="toc-text">三、内核架构对比：宏内核 vs 微内核</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%9B%9B%E3%80%81%E8%BF%9B%E7%A8%8B%E6%A8%A1%E5%9E%8B%E3%80%81Sv39-%E5%86%85%E5%AD%98%E5%B8%83%E5%B1%80%E4%B8%8E%E5%8F%8C%E6%A0%88%E9%9A%94%E7%A6%BB"><span class="toc-number">1.4.</span> <span class="toc-text">四、进程模型、Sv39 内存布局与双栈隔离</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1%E3%80%81-Sv39-%E8%99%9A%E6%8B%9F%E5%9C%B0%E5%9D%80%E7%A9%BA%E9%97%B4%E7%BB%93%E6%9E%84"><span class="toc-number">1.4.1.</span> <span class="toc-text">1、 Sv39 虚拟地址空间结构</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2%E3%80%81%E6%A0%B8%E5%BF%83%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84-struct-proc"><span class="toc-number">1.4.2.</span> <span class="toc-text">2、核心数据结构 struct proc</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3%E3%80%81%E5%8F%8C%E6%A0%88%E9%9A%94%E7%A6%BB%E6%9C%BA%E5%88%B6-Two-Stacks-per-Process"><span class="toc-number">1.4.3.</span> <span class="toc-text">3、双栈隔离机制 (Two Stacks per Process)</span></a><ol class="toc-child"><li class="toc-item toc-level-4"><a class="toc-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E8%A6%81%E8%AE%BE%E8%AE%A1%E4%B8%A4%E4%B8%AA%E6%A0%88%EF%BC%9F%E7%9B%B4%E6%8E%A5%E5%85%B1%E7%94%A8%E7%94%A8%E6%88%B7%E6%A0%88%E4%B8%8D%E8%A1%8C%E5%90%97%EF%BC%9F"><span class="toc-number">1.4.3.1.</span> <span class="toc-text">为什么要设计两个栈？直接共用用户栈不行吗？</span></a></li><li class="toc-item toc-level-4"><a class="toc-link" href="#%E8%A7%A3%E5%86%B3%E6%96%B9%E6%A1%88%EF%BC%9A%E5%8F%8C%E6%A0%88%E9%9A%94%E7%A6%BB"><span class="toc-number">1.4.3.2.</span> <span class="toc-text">解决方案：双栈隔离</span></a></li></ol></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%94%E3%80%81xv6-%E7%9A%84%E5%90%AF%E5%8A%A8"><span class="toc-number">1.5.</span> <span class="toc-text">五、xv6 的启动</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#10-entry-S-%E7%9A%84%E5%90%AF%E5%8A%A8%E8%84%9A%E6%9C%AC"><span class="toc-number">1.6.</span> <span class="toc-text">10. entry.S 的启动脚本</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E6%8C%87%E4%BB%A4%E9%80%90%E8%A1%8C%E6%8B%86%E8%A7%A3"><span class="toc-number">1.6.1.</span> <span class="toc-text">1. 指令逐行拆解</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-%E8%B7%B3%E8%BD%AC%E5%88%B0-C-%E8%AF%AD%E8%A8%80"><span class="toc-number">1.6.2.</span> <span class="toc-text">2. 跳转到 C 语言</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E4%B8%BA%E4%BB%80%E4%B9%88%E9%9C%80%E8%A6%81%E8%BF%99%E6%AE%B5%E4%BB%A3%E7%A0%81%EF%BC%9F%EF%BC%88%E9%80%8F%E6%98%8E%E6%80%A7%E7%9A%84%E8%B5%B7%E7%82%B9%EF%BC%89"><span class="toc-number">1.6.3.</span> <span class="toc-text">3. 为什么需要这段代码？（透明性的起点）</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#11-start-%E5%90%AF%E5%8A%A8%E5%87%BD%E6%95%B0"><span class="toc-number">1.7.</span> <span class="toc-text">11. start 启动函数</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E8%AE%BE%E7%BD%AE%E7%89%B9%E6%9D%83%E7%BA%A7%E8%BD%AC%E6%8D%A2-Privilege-Mode-Transition"><span class="toc-number">1.7.1.</span> <span class="toc-text">1. 设置特权级转换 (Privilege Mode Transition)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-%E8%AE%BE%E7%BD%AE%E8%B7%B3%E8%BD%AC%E7%9B%AE%E6%A0%87-Setting-the-Entry-Point"><span class="toc-number">1.7.2.</span> <span class="toc-text">2. 设置跳转目标 (Setting the Entry Point)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E7%A6%81%E7%94%A8%E5%88%86%E9%A1%B5%E4%B8%8E%E4%B8%AD%E6%96%AD%E5%A7%94%E6%89%98-Disabling-Paging-Delegation"><span class="toc-number">1.7.3.</span> <span class="toc-text">3. 禁用分页与中断委托 (Disabling Paging &amp; Delegation)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-%E5%BC%80%E5%90%AF%E5%86%85%E6%A0%B8%E4%B8%AD%E6%96%AD%E6%94%AF%E6%8C%81"><span class="toc-number">1.7.4.</span> <span class="toc-text">4. 开启内核中断支持</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#5-%E5%AD%98%E5%82%A8-CPU-ID-The-tp-Register"><span class="toc-number">1.7.5.</span> <span class="toc-text">5. 存储 CPU ID (The tp Register)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#6-%E9%A3%9E%E8%B7%83%EF%BC%9A%E6%89%A7%E8%A1%8C-mret"><span class="toc-number">1.7.6.</span> <span class="toc-text">6. 飞跃：执行 mret</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%F0%9F%92%A1-%E4%B8%BA%E4%BB%80%E4%B9%88%E4%B8%8D%E7%9B%B4%E6%8E%A5%E5%9C%A8-M-%E6%A8%A1%E5%BC%8F%E4%B8%8B%E8%B7%91%E6%95%B4%E4%B8%AA%E5%86%85%E6%A0%B8%EF%BC%9F"><span class="toc-number">1.7.7.</span> <span class="toc-text">💡 为什么不直接在 M 模式下跑整个内核？</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#12-main-%E5%85%A5%E5%8F%A3%E5%87%BD%E6%95%B0"><span class="toc-number">1.8.</span> <span class="toc-text">12. main 入口函数</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-sync-synchronize-%EF%BC%9A%E5%86%85%E5%AD%98%E5%B1%8F%E9%9A%9C-Memory-Barrier"><span class="toc-number">1.8.1.</span> <span class="toc-text">1. __sync_synchronize()：内存屏障 (Memory Barrier)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%F0%9F%9B%A0%EF%B8%8F-%E7%BC%96%E5%86%99%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E5%BF%85%E5%A4%87%E7%9A%84-GCC-Built-in-%E6%80%BB%E7%BB%93"><span class="toc-number">1.8.2.</span> <span class="toc-text">🛠️ 编写操作系统必备的 GCC Built-in 总结</span></a><ol class="toc-child"><li class="toc-item toc-level-4"><a class="toc-link" href="#1-%E5%B9%B6%E5%8F%91%E4%B8%8E%E5%90%8C%E6%AD%A5-Atomic-Operations"><span class="toc-number">1.8.2.1.</span> <span class="toc-text">1. 并发与同步 (Atomic Operations)</span></a></li><li class="toc-item toc-level-4"><a class="toc-link" href="#2-%E5%86%85%E5%AD%98%E4%B8%8E%E6%8C%87%E9%92%88%E6%93%8D%E4%BD%9C-Memory-Utilities"><span class="toc-number">1.8.2.2.</span> <span class="toc-text">2. 内存与指针操作 (Memory Utilities)</span></a></li><li class="toc-item toc-level-4"><a class="toc-link" href="#3-%E6%80%A7%E8%83%BD%E4%BC%98%E5%8C%96%E4%B8%8E%E5%88%86%E6%94%AF%E9%A2%84%E6%B5%8B-Optimization-Hints"><span class="toc-number">1.8.2.3.</span> <span class="toc-text">3. 性能优化与分支预测 (Optimization Hints)</span></a></li><li class="toc-item toc-level-4"><a class="toc-link" href="#4-%E7%B1%BB%E5%9E%8B%E4%B8%8E%E5%AF%B9%E9%BD%90-Type-Alignment"><span class="toc-number">1.8.2.4.</span> <span class="toc-text">4. 类型与对齐 (Type &amp; Alignment)</span></a></li></ol></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#13-userinit-%E7%AC%AC%E4%B8%80%E4%B8%AA%E7%94%A8%E6%88%B7%E7%A8%8B%E5%BA%8F"><span class="toc-number">1.9.</span> <span class="toc-text">13. userinit 第一个用户程序</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E4%BB%A3%E7%A0%81%E9%80%90%E8%A1%8C%E8%AF%A6%E8%A7%A3"><span class="toc-number">1.9.1.</span> <span class="toc-text">1. 代码逐行详解</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-userinit-%E5%BB%BA%E7%AB%8B%E7%9A%84%E8%BF%9B%E7%A8%8B%E5%86%85%E5%AD%98%E5%B8%83%E5%B1%80"><span class="toc-number">1.9.2.</span> <span class="toc-text">2. userinit 建立的进程内存布局</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%99%E4%B8%AA%E5%87%BD%E6%95%B0%E5%BE%88%E9%87%8D%E8%A6%81%EF%BC%9F"><span class="toc-number">1.9.3.</span> <span class="toc-text">3. 为什么这个函数很重要？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-initcode-%E8%AE%B2%E8%A7%A3"><span class="toc-number">1.9.4.</span> <span class="toc-text">4. initcode 讲解</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#14-userinit-S-%E7%94%A8%E6%88%B7%E6%80%81%E8%B5%B7%E5%A7%8B%E7%A8%8B%E5%BA%8F"><span class="toc-number">1.10.</span> <span class="toc-text">14. userinit.S 用户态起始程序</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E5%87%86%E5%A4%87-exec-%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E7%9A%84%E5%8F%82%E6%95%B0"><span class="toc-number">1.10.1.</span> <span class="toc-text">1. 准备 exec 系统调用的参数</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-%E8%A7%A6%E5%8F%91%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8-ecall"><span class="toc-number">1.10.2.</span> <span class="toc-text">2. 触发系统调用 (ecall)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E9%94%99%E8%AF%AF%E5%A4%84%E7%90%86%E4%B8%8E%E9%80%80%E5%87%BA"><span class="toc-number">1.10.3.</span> <span class="toc-text">3. 错误处理与退出</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-%E6%95%B0%E6%8D%AE%E6%AE%B5%E5%AE%9A%E4%B9%89"><span class="toc-number">1.10.4.</span> <span class="toc-text">4. 数据段定义</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#15-init-c-%E7%94%A8%E6%88%B7%E6%80%81%E5%88%9D%E5%A7%8B%E5%8C%96%E7%A8%8B%E5%BA%8F"><span class="toc-number">1.11.</span> <span class="toc-text">15. init.c 用户态初始化程序</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%AD%E3%80%81%E7%9C%9F%E5%AE%9E%E4%B8%96%E7%95%8C"><span class="toc-number">1.12.</span> <span class="toc-text">六、真实世界</span></a></li></ol></li></ol></div></div><div class="card-widget card-recent-post"><div class="item-headline"><i class="fas fa-history"></i><span>最新文章</span></div><div class="aside-list"><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/12/11/MIT-xv6-Chapter-2-Operating-System-Organization/" title="MIT xv6 Chapter 2 操作系统架构">MIT xv6 Chapter 2 操作系统架构</a><time datetime="2026-12-11T07:36:08.000Z" title="发表于 2026-12-11 15:36:08">2026-12-11</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/25/MIT-xv6-Chapter-1-Operatin-System-Interfaces/" title="MIT xv6 Chapter 1 操作系统接口">MIT xv6 Chapter 1 操作系统接口</a><time datetime="2026-11-25T05:34:54.000Z" title="发表于 2026-11-25 13:34:54">2026-11-25</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/16/CSAPP-attack-lab/" title="CSAPP Attack Lab">CSAPP Attack Lab</a><time datetime="2026-11-16T12:49:17.000Z" title="发表于 2026-11-16 20:49:17">2026-11-16</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/10/memory-management/" title="内存管理">内存管理</a><time datetime="2026-11-10T13:55:17.000Z" title="发表于 2026-11-10 21:55:17">2026-11-10</time></div></div></div></div></div></div></main><footer id="footer"><div class="footer-other"><div class="footer-copyright"><span class="copyright">&copy;&nbsp;2025 - 2026 By Lancelot</span><span class="framework-info"><span>框架 </span><a target="_blank" rel="noopener" href="https://hexo.io">Hexo 8.1.2</a><span class="footer-separator">|</span><span>主题 </span><a target="_blank" rel="noopener" href="https://github.com/jerryc127/hexo-theme-butterfly">Butterfly 5.7.2</a></span></div></div></footer></div><div id="rightside"><div id="rightside-config-hide"><button id="readmode" type="button" title="阅读模式"><i class="fas fa-book-open"></i></button><button id="darkmode" type="button" title="日间和夜间模式切换"><i class="fas fa-adjust"></i></button><button id="hide-aside-btn" type="button" title="单栏和双栏切换"><i class="fas fa-arrows-alt-h"></i></button></div><div id="rightside-config-show"><button id="rightside-config" type="button" title="设置"><i class="fas fa-cog fa-spin"></i></button><button class="close" id="mobile-toc-button" type="button" title="目录"><i class="fas fa-list-ul"></i></button><button id="go-up" type="button" title="回到顶部"><span class="scroll-percent"></span><i class="fas fa-arrow-up"></i></button></div></div><div><script src="/js/utils.js?v=5.7.2"></script><script src="/js/main.js?v=5.7.2"></script><div class="js-pjax"></div><script src="/js/subtitle-random.js"></script><script src="/js/custom-ui.js"></script><script async data-pjax src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script></div></body></html>
