@@ -300,7 +300,7 @@ aside:
       link: https://github.com/Lancelot130
   card_announcement:
     enable: true
-    content: Nothing yet……
+    content: 2026/11/26 更新了 6.S081 chapter 1
   card_recent_post:
     enable: true
     # If set 0 will show all
